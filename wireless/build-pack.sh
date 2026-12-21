@@ -83,6 +83,13 @@ cp "$HERE/compat/airoha_offload.h" backport-include/linux/soc/airoha/
 if ! grep -q netns_immutable "$K/include/linux/netdevice.h"; then
   sed -i -E 's/([a-z_>.-]+)->netns_immutable = true;/\1->features |= NETIF_F_NETNS_LOCAL;/; s/([a-z_>.-]+)->netns_immutable = false;/\1->features \&= ~NETIF_F_NETNS_LOCAL;/' net/wireless/core.c
 fi
+# newer stable kernels flush the wext events of one netns only
+# (wireless_nlevent_flush(struct net *)); backports calls it without one
+if grep -q 'wireless_nlevent_flush(struct net' "$K/include/net/iw_handler.h" 2>/dev/null; then
+  sed -i 's/wireless_nlevent_flush();/wireless_nlevent_flush(dev_net(dev));/' net/wireless/core.c
+  grep -q 'wireless_nlevent_flush(dev_net(dev))' net/wireless/core.c \
+      || { echo "wireless_nlevent_flush: call site in net/wireless/core.c not found"; exit 1; }
+fi
 # Microsoft's stable kernels pick up newer APIs early; backports keys its
 # copies on the mainline version and would define them twice. Drop a copy
 # the kernel headers already have.
